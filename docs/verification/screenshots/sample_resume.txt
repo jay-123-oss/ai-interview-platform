@@ -1,0 +1,2 @@
+Playwright Candidate
+Skills: Python, FastAPI, PostgreSQL, Docker

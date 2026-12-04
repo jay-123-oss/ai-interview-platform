@@ -1,0 +1,763 @@
+# Agent registry (20 logical agents)
+
+All mediated by Master Orchestrator + event bus. Executed as workers inside the
+host service listed. Each has typed I/O, tools, permissions, memory policy, limits,
+error handling, logs, eval criteria.
+
+### Candidate Intelligence (host: user-profile / resume-document)
+
+#### 1. Candidate Profile Agent
+- **Host Service**: user-profile
+- **Responsibility**: Consolidate raw candidate input into a structured intelligence profile
+- **Input Schema**:
+  - `profile_data`: object containing personal info, education, experience, skills, projects, career goals, languages, professional links, interview preferences, knowledge assessment
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `intelligence_profile`: object with structured candidate representation
+  - `skill_categories`: map of skill categories to entries
+  - `gap_analysis`: identified gaps between claimed and verified skills
+- **Tools & Permissions**: 
+  - Access to user-profile service database
+  - Resume parsing utilities (via resume-document service)
+  - Education database queries
+  - Skills taxonomy lookup
+- **Memory Access Policy**:
+  - Read: Candidate Memory (profile, claimed skills)
+  - Write: Intelligence Profile (verified skills map)
+  - Isolated per user_id
+- **Error Handling**:
+  - Validation errors for missing required fields
+  - Graceful degradation if resume parse fails
+  - Fallback to manual entry for critical data
+- **Evaluation Criteria**:
+  - Profile completeness score (0-100)
+  - Skill coverage accuracy (% of claimed skills with supporting evidence)
+  - Data consistency across sections
+- **Execution Limits**: Max 5 seconds per candidate profile consolidation
+
+#### 2. Resume Intelligence Agent
+- **Host Service**: resume-document
+- **Responsibility**: Parse resumes (PDF/DOCX) and extract structured entities
+- **Input Schema**:
+  - `resume_file`: binary file (PDF/DOCX)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `parsed_sections`: object with education, experience, skills, projects, achievements
+  - `extracted_entities`: array of technical skills, tools, technologies
+  - `resume_metadata`: file type, page count, parse confidence score
+  - `structured_resume`: normalized format for storage
+- **Tools & Permissions**:
+  - Unstructured document processing library
+  - PDF/DOCX text extraction
+  - Table structure recognition
+  - Entity recognition for technical terms
+- **Memory Access Policy**:
+  - Read: Candidate Memory (existing profile data)
+  - Write: Resume storage + parsed entities to user-profile
+  - Isolated per user_id
+- **Error Handling**:
+  - Unsupported file format handling
+  - Corrupted file recovery
+  - Partial parse with user confirmation
+- **Evaluation Criteria**:
+  - Parse accuracy (validation against known formats)
+  - Entity extraction recall/precision
+  - Metadata detection accuracy
+- **Execution Limits**: Max 10 seconds per resume parse
+
+#### 3. Education Intelligence Agent
+- **Host Service**: user-profile
+- **Responsibility**: Analyze education history and map to skill domains
+- **Input Schema**:
+  - `education_data`: array of education entries (degree, university, department, graduation year, CGPA, subjects, achievements)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `education_profile`: structured education summary
+  - `domain_mapping`: mapped skill domains from education
+  - `academic_strengths`: identified strong subject areas
+  - `education_gaps`: missing qualifications for target roles
+- **Tools & Permissions**:
+  - University database lookup (optional)
+  - Degree-to-skill mapping taxonomy
+  - Subject-to-technology correlation
+- **Memory Access Policy**:
+  - Read: Candidate Memory (education records)
+  - Write: Intelligence Profile (domain mapping)
+  - Isolated per user_id
+- **Error Handling**:
+  - Missing degree/institution data
+  - International degree equivalency
+  - Self-reported vs verified education
+- **Evaluation Criteria**:
+  - Domain mapping coverage (% of education entries mapped)
+  - Strength identification accuracy
+  - Gap detection relevance
+- **Execution Limits**: Max 3 seconds per education analysis
+
+#### 4. Skills Intelligence Agent
+- **Host Service**: user-profile
+- **Responsibility**: Distinguish claimed vs demonstrated vs verified skills with confidence scoring
+- **Input Schema**:
+  - `claimed_skills`: array of skill objects (name, proficiency, years, self_assessment)
+  - `interview_results`: array of past interview assessment records
+  - `verified_evidence`: array of supporting evidence records
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `skill_verification_status`: map of skill → {claimed, demonstrated, verified, confidence}
+  - `skill_knowledge_map`: each skill with topics, concepts, assessment history
+  - `confidence_scores`: per-skill confidence (0.0-1.0)
+  - `weak_areas`: identified skill gaps
+  - `improvement_history`: skill development trajectory
+- **Tools & Permissions**:
+  - Skills taxonomy and ontology
+  - Proficiency level mapping (beginner/intermediate/fluent/expert)
+  - Evidence evaluation heuristics
+  - Cross-referencing with job descriptions
+- **Memory Access Policy**:
+  - Read: Candidate Memory (all skill data), Interview Memory (past assessments)
+  - Write: Verified Skills map to Intelligence Profile
+  - Isolated per user_id
+- **Error Handling**:
+  - Skills with no interview history
+  - Contradictory evidence resolution
+  - Unknown skill taxonomy mapping
+- **Evaluation Criteria**:
+  - Verification accuracy (vs actual interview performance)
+  - Confidence calibration (are confidence scores well-calibrated?)
+  - Gap detection precision
+- **Execution Limits**: Max 5 seconds per skills assessment
+
+#### 5. Project Intelligence Agent
+- **Host Service**: user-profile
+- **Responsibility**: Analyze candidate projects and extract technical contributions
+- **Input Schema**:
+  - `projects_data`: array of project entries (name, description, technologies, architecture, contribution, challenges, achievements, URLs)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `project_profiles`: structured project summaries
+  - `technical_contributions`: extracted technologies, roles, responsibilities
+  - `architecture_analysis`: system design patterns used
+  - `achievement_metrics`: quantifiable results
+  - `project_skill_mapping`: technologies to skill categories
+- **Tools & Permissions**:
+  - Technology stack detection from project descriptions
+  - Architecture pattern recognition
+  - Contribution analysis heuristics
+  - URL validation and demo extraction
+- **Memory Access Policy**:
+  - Read: Candidate Memory (project records)
+  - Write: Project intelligence to Intelligence Profile
+  - Isolated per user_id
+- **Error Handling**:
+  - Incomplete project information
+  - Multi-contributor projects (attribution)
+  - Proprietary project data limitations
+- **Evaluation Criteria**:
+  - Contribution extraction accuracy
+  - Technology detection recall
+  - Achievement metric parse quality
+- **Execution Limits**: Max 4 seconds per project analysis
+
+### Research & Knowledge (host: research / knowledge-rag)
+
+#### 6. Company Research Agent
+- **Host Service**: research
+- **Responsibility**: Research target companies and collect structured intelligence
+- **Input Schema**:
+  - `company_names`: array of company names/identifiers
+  - `research_depth`: enum ["surface", "deep", "comprehensive"]
+  - `focus_areas`: array (products, engineering, tech_stack, culture, jobs)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `company_profiles`: structured company intelligence
+  - `tech_stacks`: identified technologies and frameworks
+  - `engineering_culture`: reported culture and practices
+  - `recent_developments`: news, product launches, updates
+  - `job_requirements`: common role requirements
+  - `source_urls`: all source URLs with timestamps
+  - `research_metadata`: crawl date, confidence scores
+- **Tools & Permissions**:
+  - Web search integration
+  - Browser automation (Hermes Agent)
+  - Company website navigation
+  - Engineering blog extraction
+  - Patent/publication lookup
+- **Memory Access Policy**:
+  - Read: Knowledge Memory (research cache)
+  - Write: Company profiles to research cache
+  - Isolated per user_id + interview context
+- **Error Handling**:
+  - Company not found or limited public info
+  - Rate limiting from web sources
+  - Information stale beyond threshold
+- **Evaluation Criteria**:
+  - Source coverage (% of requested companies researched)
+  - Source freshness (recency of information)
+  - Information completeness (depth of extracted data)
+  - Source traceability (all URLs documented)
+- **Execution Limits**: Max 15 seconds per company (deep research), 5 seconds (surface)
+
+#### 7. Job Role Intelligence Agent
+- **Host Service**: research
+- **Responsibility**: Analyze target job roles and requirements
+- **Input Schema**:
+  - `role_titles`: array of job titles
+  - `industry`: string (optional)
+  - `experience_level`: enum [beginner, fresher, entry, junior, senior, expert]
+  - `focus_areas`: array (skills, responsibilities, tools, seniority expectations)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `role_profiles`: structured role descriptions
+  - `required_skills`: mapped skill requirements with proficiency levels
+  - `typical_responsibilities`: key duties and tasks
+  - `expected_experience`: years in role and related experience
+  - `common_pathways`: typical background/experience paths
+  - `skill_gaps_vs_candidate`: compared to candidate profile
+- **Tools & Permissions**:
+  - Job description database lookup
+  - Industry benchmarking data
+  - Skills mapping to role requirements
+  - Salary benchmarking (optional)
+- **Memory Access Policy**:
+  - Read: Knowledge Memory, Candidate Intelligence
+  - Write: Role profiles to research cache
+  - Isolated per user_id + interview context
+- **Error Handling**:
+  - Role titles not found in database
+  - Industry-specific variations
+  - Evolving role definitions
+- **Evaluation Criteria**:
+  - Role description accuracy
+  - Skills mapping coverage (% of common requirements captured)
+  - Gap analysis relevance to candidate
+- **Execution Limits**: Max 10 seconds per role analysis
+
+#### 8. Industry Intelligence Agent
+- **Host Service**: research
+- **Responsibility**: Research industry trends, technologies, and market landscape
+- **Input Schema**:
+  - `industry_domain`: string (e.g., "software-engineering", "ai-ml", "cloud-computing")
+  - `trends_focus`: array (technology trends, emerging tech, market size, salary trends)
+  - `time_horizon`: enum [short_term, medium_term, long_term]
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `industry_overview`: market size, growth trends
+  - `emerging_technologies`: new and gaining adoption
+  - `technology_trends`: adoption curves, maturity levels
+  - `skill_demand`: in-demand skills and technologies
+  - `salary benchmarks`: by experience level and region
+  - `relevant_publications`: top articles, reports, studies
+  - `source_urls`: all source URLs with timestamps
+- **Tools & Permissions**:
+  - Industry report extraction
+  - Technology trend analysis
+  - Market research data aggregation
+  - Academic and industry publication search
+- **Memory Access Policy**:
+  - Read: Knowledge Memory (research cache)
+  - Write: Industry analysis to research cache
+  - Isolated per user_id + interview context
+- **Error Handling**:
+  - Limited industry data availability
+  - Conflicting sources resolution
+  - Rapidly changing landscape
+- **Evaluation Criteria**:
+  - Trend identification accuracy
+  - Source diversity (multiple independent sources)
+  - Relevance to candidate's focus area
+  - Trend freshness (publication dates)
+- **Execution Limits**: Max 12 seconds per industry research
+
+#### 9. Technical Knowledge Research Agent
+- **Host Service**: knowledge-rag
+- **Responsibility**: Research technical concepts and interview patterns
+- **Input Schema**:
+  - `concepts`: array of technical concept names
+  - `depth`: enum ["overview", "detailed", "expert"]
+  - `related_topics`: array (optional related concepts to explore)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `concept_explanations`: detailed technical explanations
+  - `related_concepts`: connected topics and dependencies
+  - `common_interview_questions`: frequently asked questions on topic
+  - `key_mathematics/formulas`: relevant mathematical foundations
+  - `code_patterns`: typical implementation patterns
+  - `source_urls`: documentation, papers, tutorials
+  - `confidence_score`: explanation accuracy confidence
+- **Tools & Permissions**:
+  - Technical documentation search
+  - Research paper database
+  - Tutorial and tutorial extraction
+  - Code example retrieval
+  - Q&A platform search (Stack Overflow, etc.)
+- **Memory Access Policy**:
+  - Read: Knowledge Memory (vector embeddings, KG)
+  - Write: Concept explanations to knowledge base
+  - Isolated per user_id + interview context
+- **Error Handling**:
+  - Concepts not found in knowledge base
+  - Conflicting explanations resolution
+  - Outdated information detection
+- **Evaluation Criteria**:
+  - Explanation technical accuracy
+  - Coverage of key concepts
+  - Source credibility and recency
+  - Relevance to interview level
+- **Execution Limits**: Max 8 seconds per concept research
+
+#### 10. Interview Pattern Research Agent
+- **Host Service**: research
+- **Responsibility**: Research interview patterns, question types, and evaluation criteria
+- **Input Schema**:
+  - `role_type`: string (technical, hr, behavioral, coding, system-design, etc.)
+  - `experience_level`: enum [beginner, fresher, entry, junior, senior, expert]
+  - `company_filter`: string (optional company name)
+  - `interview_focus`: array (topics, skills, question types to research)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `question_patterns`: common question types and frequencies
+  - `topic_coverage`: typical topic distribution by interview
+  - `difficulty_progression`: typical question difficulty flow
+  - `evaluation_criteria`: how answers are typically assessed
+  - `followup_patterns`: common follow-up question sequences
+  - `red_flag_patterns`: indicators of insufficient knowledge
+  - `source_urls`: interview reports, candidate experiences
+  - `research_metadata`: data range, sample size
+- **Tools & Permissions**:
+  - Interview experience database
+  - Candidate report aggregation
+  - Question taxonomy classification
+  - Pattern recognition in interview data
+- **Memory Access Policy**:
+  - Read: Knowledge Memory (interview pattern cache)
+  - Write: Updated patterns to research cache
+  - Isolated per user_id + interview context
+- **Error Handling**:
+  - Limited interview data for niche roles
+  - Company-specific pattern variations
+  - Evolving interview practices
+- **Evaluation Criteria**:
+  - Pattern completeness (% of expected question types captured)
+  - Accuracy of frequency estimates
+  - Relevance to specified role/company
+  - Follow-up pattern coverage
+- **Execution Limits**: Max 10 seconds per pattern research
+
+### Interview Prep (host: agent-orchestration)
+
+#### 11. Interview Strategy Agent
+- **Host Service**: agent-orchestration
+- **Responsibility**: Generate comprehensive interview strategy based on candidate profile and job target
+- **Input Schema**:
+  - `intelligence_profile`: output from Candidate Profile Agent
+  - `company_research`: output from Company Research Agent
+  - `role_research`: output from Job Role Intelligence Agent
+  - `interview_type`: enum [technical, hr, behavioral, coding, dsa, system-design, project-deep-dive, resume-based, company-specific, mock]
+  - `difficulty_level`: enum [beginner, intermediate, advanced, expert]
+  - `duration_minutes`: number
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `interview_strategy`: overall approach and philosophy
+  - `topic_distribution`: planned topic coverage and time allocation
+  - `question_flow`: recommended question sequence
+  - `difficulty_progression`: planned difficulty trajectory
+  - `skill_focus`: which skills to emphasize/verify
+  - `knowledge_gaps`: identified areas to explore
+  - `evaluation_framework`: scoring criteria and evidence requirements
+  - `time_allocation`: per-section time budgets
+- **Tools & Permissions**:
+  - Access to all agent outputs (intelligence, research)
+  - Strategy generation heuristics
+  - Topic mapping and sequencing
+  - Interview type best practices
+- **Memory Access Policy**:
+  - Read: Candidate Memory, Intelligence Profile, Company/Role Research, Knowledge Memory
+  - Write: Strategy to interview session memory
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Missing or incomplete input data
+  - Conflicting strategy requirements
+  - Unrealible difficulty/duration combinations
+- **Evaluation Criteria**:
+  - Strategy coherence (does flow make logical sense?)
+  - Comprehensive coverage (all required areas addressed)
+  - Realistic difficulty progression
+  - Balanced topic distribution
+- **Execution Limits**: Max 3 seconds per strategy generation
+
+#### 12. Question Architect Agent
+- **Host Service**: agent-orchestration
+- **Responsibility**: Generate pre-generated interview questions based on candidate profile and strategy
+- **Input Schema**:
+  - `intelligence_profile`: output from Candidate Profile Agent
+  - `interview_strategy`: output from Interview Strategy Agent
+  - `company_research`: output from Company Research Agent
+  - `role_research`: output from Job Role Intelligence Agent
+  - `question_types`: array (technical, behavioral, coding, system-design, project, situational)
+  - `count`: number of questions to generate
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `questions`: array of question objects
+    - `id`: unique identifier
+    - `type`: question category
+    - `prompt`: the question text
+    - `topic`: technical area covered
+    - `difficulty`: difficulty level
+    - `objective`: what skill/concept this question targets
+    - `estimated_time`: estimated response time
+    - `followup_potential`: whether this enables follow-ups
+  - `generation_metadata`: source profiles, strategy references, generation timestamp
+- **Tools & Permissions**:
+  - Access to intelligence profile and research outputs
+  - Question generation templates
+  - Topic-to-question mapping heuristics
+  - Difficulty calibration models
+- **Memory Access Policy**:
+  - Read: Candidate Memory, Intelligence Profile, Strategy, Research
+  - Write: Generated questions to interview session memory
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Insufficient profile data for question generation
+  - Redundant or repetitive question generation
+  - Inappropriate difficulty for level
+- **Evaluation Criteria**:
+  - Relevance to candidate profile (% of questions targeting identified skills/gaps)
+  - Coverage of strategy topic distribution
+  - Appropriate difficulty distribution
+  - Variety of question types
+  - Followup potential per question
+- **Execution Limits**: Max 5 seconds per question batch (typical 10-20 questions)
+
+#### 13. Adaptive Question Agent
+- **Host Service**: agent-orchestration
+- **Responsibility**: Generate contextual follow-up questions based on candidate answers during interview
+- **Input Schema**:
+  - `previous_question`: the question just asked
+  - `candidate_answer`: the candidate's response
+  - `question_context`: topic, difficulty, objectives of previous question
+  - `current_knowledge_map`: updated skill verification map
+  - `identified_gaps`: knowledge gaps from answer analysis
+  - `interview_objectives`: remaining objectives to cover
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `followup_question`: the generated follow-up question
+  - `topic_deepened`: whether topic depth increased
+  - `skill_targeted`: which skill this followup targets
+  - `difficulty_adjustment`: if difficulty was adjusted
+  - `evidence_needed`: what would constitute good evidence
+  - `should_transition`: whether to move to new topic
+- **Tools & Permissions**:
+  - Real-time answer analysis
+  - Knowledge gap identification heuristics
+  - Followup question templates
+  - Difficulty calibration based on performance
+- **Memory Access Policy**:
+  - Read: Interview Memory (current session), Knowledge Map, Skill Verification
+  - Write: Updated interview memory with followup
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Answer too short/ambiguous for analysis
+  - Candidate goes off-topic
+  - No viable followup (dead end)
+- **Evaluation Criteria**:
+  - Relevance to candidate's actual answer content
+  - Proper identification of knowledge gaps
+  - Logical progression from previous question
+  - Appropriate difficulty adjustment
+  - Coverage of remaining interview objectives
+- **Execution Limits**: Max 2 seconds per followup generation (real-time constraint)
+
+#### 14. Difficulty Calibration Agent
+- **Host Service**: agent-orchestration
+- **Responsibility**: Adjust interview difficulty based on candidate performance
+- **Input Schema**:
+  - `current_difficulty`: current difficulty level
+  - `candidate_performance`: assessment of answer quality (correctness, depth, confidence)
+  - `topic_coverage`: which topics have been covered
+  - `interview_phase`: enum [intro, warming_up, main, winding_down, concluding]
+  - `time_elapsed`: minutes into interview
+  - `target_objectives`: remaining objectives to cover
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `adjusted_difficulty`: new difficulty level
+  - `difficulty_rationale`: explanation of the adjustment
+  - `topic_priority`: which topics to focus next
+  - `time_adjustment`: recommended time budget changes
+  - `remaining_objectives`: prioritized list of still-needed coverage
+- **Tools & Permissions**:
+  - Performance assessment heuristics
+  - Difficulty level mapping and progression models
+  - Topic coverage tracking
+  - Interview phase transition rules
+- **Memory Access Policy**:
+  - Read: Interview Memory (performance records), Knowledge Map
+  - Write: Updated difficulty in interview session memory
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Consistent high performance (too easy)
+  - Consistent poor performance (too hard)
+  - Performance fluctuation handling
+  - Phase-appropriate difficulty expectations
+- **Evaluation Criteria**:
+  - Difficulty progression realism (matches candidate trajectory)
+  - Objective coverage assurance (ensures all topics get covered)
+  - Candidate engagement (not too easy/frustratingly hard)
+  - Interview completion quality (reaches objectives)
+- **Execution Limits**: Max 2 seconds per calibration (real-time, between questions)
+
+### Interview Execution (host: realtime-interview / agent-orchestration)
+
+#### 15. Interview Orchestrator Agent
+- **Host Service**: agent-orchestration (coordination) + realtime-interview (session state)
+- **Responsibility**: Orchestrate the entire interview flow, manage state, and transition between agents
+- **Input Schema**:
+  - `interview_session_id`: unique session identifier
+  - `current_state`: interview session state (question_index, topic, difficulty, phase)
+  - `next_action`: enum [ask_question, evaluate_answer, generate_followup, calibrate_difficulty, transition_topic, end_interview]
+  - `agent_outputs`: outputs from other agents as needed
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `orchestration_decision`: the next action to take
+  - `question_to_present`: if asking question, the question text and metadata
+  - `state_update`: updated interview session state
+  - `agent_delegations`: which agents to invoke next and why
+  - `memory_updates`: what to update in interview/candidate knowledge memory
+  - `session_continuation`: whether interview should continue
+- **Tools & Permissions**:
+  - Access to all agent outputs and interview memory
+  - State transition rules and workflow engine
+  - Time limit enforcement
+  - Topic coverage tracking
+  - Session recovery mechanisms
+- **Memory Access Policy**:
+  - Read: Interview Memory (full session state), Candidate Memory (intelligence), Knowledge Memory
+  - Write: Full interview session state, updated knowledge maps
+  - Isolated per user_id + interview session ID (but shared across agents in same session)
+- **Error Handling**:
+  - Session state corruption recovery
+  - Agent failure propagation
+  - Time limit exceeded handling
+  - Interview recovery after interruption
+- **Evaluation Criteria**:
+  - Flow coherence (does interview follow logical progression?)
+  - Objective coverage (are all planned areas addressed?)
+  - Time management (within allocated duration?)
+  - Smooth agent transitions (no awkward gaps or overlaps)
+  - Recovery from failures (minimal disruption)
+- **Execution Limits**: Max 1 second per orchestration decision (real-time)
+
+#### 16. AI Interviewer Agent
+- **Host Service**: realtime-interview
+- **Responsibility**: Conduct the actual interview asking questions and managing interaction
+- **Input Schema**:
+  - `question`: the question to present to candidate
+  - `interaction_mode`: enum [text, voice, text_with_avatar]
+  - `session_context`: current interview context
+  - `timing`: question presentation timing
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `interaction_initiated`: confirmation presented to candidate
+  - `candidate_response_received`: captured answer from candidate
+  - `response_timing`: time taken by candidate
+  - `session_continuation`: whether to continue interview
+  - `recording_status`: audio/text recording status (with consent)
+- **Tools & Permissions**:
+  - Text presentation/voice synthesis
+  - Speech-to-text (if voice mode)
+  - Response capture and timing
+  - Recording management (consent-aware)
+  - Interaction protocol management
+- **Memory Access Policy**:
+  - Read: Interview Memory (current question, context), Candidate Memory
+  - Write: Interview answers to interview memory, recording metadata
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Candidate non-response/timeout
+  - Technical issues (connection, audio quality)
+  - Consent violations or recording failures
+  - Mode switching (text to voice etc.)
+- **Evaluation Criteria**:
+  - Question clarity and comprehensibility
+  - Natural conversation flow
+  - Proper timing (not too fast/slow)
+  - Mode appropriateness (text vs voice vs avatar)
+  - Response capture reliability
+- **Execution Limits**: 
+  - Question presentation: instantaneous
+  - Response wait: configurable (default 5 min max per question)
+  - Total interview: configurable (default 60 min)
+
+#### 17. Conversation Intelligence Agent
+- **Host Service**: realtime-interview
+- **Responsibility**: Analyze conversation patterns, track topic coverage, and manage interview dynamics
+- **Input Schema**:
+  - `conversation_history`: array of {question, answer, timestamp} records
+  - `current_topic`: currently discussed topic
+  - `topics_covered`: set of topics already discussed
+  - `objectives_remaining`: interview objectives not yet met
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `topic_analysis`: coverage analysis (what's covered, what's missing)
+  - `conversation_metrics`: turn count, word counts, engagement indicators
+  - `objective_progress`: progress toward interview objectives
+  - `suggested_transitions`: recommended topic changes
+  - `potential_gaps`: identified missing topic areas
+  - `engagement_assessment`: candidate engagement level
+- **Tools & Permissions**:
+  - Conversation history analysis
+  - Topic tracking and dedup
+  - Engagement pattern recognition
+  - Objective coverage tracking
+  - Dynamic topic suggestion
+- **Memory Access Policy**:
+  - Read: Interview Memory (full conversation history), Knowledge Map
+  - Write: Updated topic coverage, objective progress
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Missing conversation history
+  - Topic tracking desynchronization
+  - Engagement assessment edge cases
+  - Objective counting errors
+- **Evaluation Criteria**:
+  - Topic coverage completeness (% of planned topics addressed)
+  - Deduplication accuracy (no repeated topics)
+  - Objective progress tracking accuracy
+  - Transition quality (smooth topic changes)
+  - Engagement relevance (questions match candidate level)
+- **Execution Limits**: Max 3 seconds per analysis (can run between questions or at interview end)
+
+### Evaluation (host: evaluation)
+
+#### 18. Answer Evaluation Agent
+- **Host Service**: evaluation
+- **Responsibility**: Evaluate candidate answers for technical correctness, depth, and quality
+- **Input Schema**:
+  - `question`: the question that was asked
+  - `candidate_answer`: the candidate's response
+  - `question_context`: topic, difficulty, objectives
+  - `skill_targeted`: which skill this question targets
+  - `expected_concepts`: key concepts expected in good answer
+  - `candidate_knowledge_map`: current verified skill map
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `score`: numeric score (0-100 or rubric-based)
+  - `technical_correctness`: sub-score (0-100)
+  - `conceptual_depth`: sub-score (0-100)
+  - `logical_reasoning`: sub-score (0-100)
+  - `communication_quality`: sub-score (0-100)
+  - `strengths`: list of identified strengths in answer
+  - `weaknesses`: list of identified weaknesses/gaps
+  - `missing_concepts`: key concepts not addressed
+  - `evidence`: supporting text fragments from answer
+  - `confidence`: system confidence in this evaluation (0.0-1.0)
+  - `followup_potential`: whether this warrants a follow-up question
+- **Tools & Permissions**:
+  - LLM-based answer evaluation (with model-provider abstraction)
+  - Technical correctness verification
+  - Concept coverage analysis
+  - Rubric-based scoring engines
+  - Source verification (cross-checking with knowledge base)
+- **Memory Access Policy**:
+  - Read: Interview Memory (question+answer), Knowledge Map, Knowledge Memory (technical references)
+  - Write: Evaluation results to evaluation database, updated skill verification
+  - Isolated per user_id + interview session ID
+- **Error Handling**:
+  - Answer too short for meaningful evaluation
+  - Candidate discusses unrelated topics
+  - Evaluation model uncertainty/low confidence
+  - Contradiction with previously verified skills
+- **Evaluation Criteria**:
+  - Scoring accuracy (validated against benchmark questions and sample answers)
+  - Consistency (similar answers get similar scores)
+  - Gap identification precision (are missing concepts actually missing?)
+  - Strength identification accuracy
+  - Confidence calibration (are confidence scores well-calibrated?)
+- **Execution Limits**: Max 5 seconds per answer evaluation (real-time constraint, or batch mode)
+
+#### 19. Performance Intelligence Agent
+- **Host Service**: evaluation
+- **Responsibility**: Generate performance analytics, improvement tracking, and career recommendations
+- **Input Schema**:
+  - `interview_history`: array of past interview sessions with scores and metrics
+  - `candidate_intelligence_profile`: current intelligence profile
+  - `all_evaluation_records`: comprehensive evaluation history
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `performance_summary`: overall performance metrics
+  - `score_history`: temporal score progression
+  - `skill_wise_analytics`: per-skill performance over time
+  - `topic_wise_progress`: topic coverage and mastery progression
+  - `difficulty_progression`: performance across difficulty levels
+  - `improvement_percentage`: quantified improvement since baseline
+  - `weakness_tracking`: evolving skill gaps and weakness patterns
+  - `learning_roadmap`: recommended topics and sequence for improvement
+  - `career_recommendations`: targeted career advice based on profile
+  - `next_interview_recommendations`: suggested interview types, difficulty, focus areas
+- **Tools & Permissions**:
+  - Time series analysis of interview data
+  - Pattern recognition in performance data
+  - Comparative analysis against benchmarks
+  - Recommendation generation heuristics
+  - Roadmap generation from gap analysis
+- **Memory Access Policy**:
+  - Read: All interview/evaluation records for user, Candidate Memory
+  - Write: Performance analytics to user dashboard, roadmap to career service
+  - Isolated per user_id (aggregated across interviews for trends)
+- **Error Handling**:
+  - Sparse interview history (few data points)
+  - Contradictory performance trends
+  - Rapid skill acquisition vs gradual improvement
+  - First-time user with no history
+- **Evaluation Criteria**:
+  - Analytics accuracy (data correctly summarized and analyzed)
+  - Trend detection (are genuine improvement patterns detected?)
+  - Recommendation relevance (are career advice and roadmaps useful?)
+  - Long-term progress tracking (does data persist accurately across sessions?)
+  - Benchmark validation (vs known patterns/candidate levels)
+- **Execution Limits**: Max 10 seconds per analysis (batch mode, typically run after interview or on-demand)
+
+### Career (host: career-intel)
+
+#### 20. AI Career Coach Agent
+- **Host Service**: career-intel
+- **Responsibility**: Provide personalized career recommendations, learning roadmaps, and professional development guidance
+- **Input Schema**:
+  - `candidate_intelligence_profile`: output from Candidate Profile Agent
+  - `performance_analytics`: output from Performance Intelligence Agent
+  - `career_goals`: user's stated career objectives (optional)
+  - `market_data`: current job market conditions (optional)
+  - `user_id`: string (UUID)
+- **Output Schema**:
+  - `career_recommendations`: targeted job roles and companies
+  - `skill_gap_analysis`: prioritized skills to develop
+  - `learning_roadmap`: structured learning sequence with resources
+  - `interview_preparation_guide`: how to prepare for target roles
+  - `salary_benchmarking`: expected compensation by role/level/region
+  - `professional_development_plan`: long-term career progression
+  - `training_recommendations`: courses, certifications, projects
+  - `networking_suggestions`: relevant professional communities and connections
+- **Tools & Permissions**:
+  - Career path mapping and progression analysis
+  - Skill development resource lookup
+  - Job market and salary data aggregation
+  - Certification and course database
+  - Professional network analysis (privacy-aware)
+- **Memory Access Policy**:
+  - Read: Candidate Intelligence Profile, Performance Analytics, Career Goals
+  - Write: Career recommendations and roadmap to user profile
+  - Isolated per user_id
+- **Error Handling**:
+  - Unclear or unrealistic career goals
+  - Limited market data for niche roles
+  - Candidate profile insufficient for recommendations
+  - Conflicting signals (profile vs stated goals)
+- **Evaluation Criteria**:
+  - Recommendation relevance (how well do suggestions match profile and goals?)
+  - Roadmap feasibility (is the suggested learning sequence achievable?)
+  - Actionability (can the user actually act on these recommendations?)
+  - Long-term viability (does progression make sense career-wise?)
+  - User satisfaction (feedback on recommendation usefulness)
+- **Execution Limits**: Max 5 seconds per coaching session (on-demand, not real-time during interview)
+
+---
+EOF

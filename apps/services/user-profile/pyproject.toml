@@ -1,0 +1,30 @@
+[project]
+name = "user-profile"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "pydantic>=2.7",
+    "redis>=5.0",  # Redis client for Python
+]
+
+[project.optional-dependencies]
+resume = [
+    "PyPDF2>=3.0",
+    "python-docx>=1.1",
+    "magic-filter>=0.3",
+]
+interview = [
+    "python-multipart>=0.0.6",
+    "email-validator>=2.0",
+]
+development = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "black>=23.0",
+    "ruff>=0.5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

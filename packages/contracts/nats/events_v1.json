@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "subjects": {
+    "events.user.registered.v1": ["user_id", "email", "role"],
+    "events.profile.completed.v1": ["user_id", "profile_id"],
+    "events.resume.uploaded.v1": ["user_id", "document_id", "sha256_hash"],
+    "events.interview.started.v1": ["session_id", "user_id", "interview_type"],
+    "events.interview.completed.v1": ["session_id", "user_id", "total_questions"],
+    "events.notification.queued.v1": ["notification_id", "user_id"]
+  }
+}

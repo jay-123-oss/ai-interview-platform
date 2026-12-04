@@ -1,0 +1,150 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: interview_db
+      POSTGRES_USER: interview_user
+      POSTGRES_PASSWORD: interview_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interview_user -d interview_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nats:
+    image: nats:latest
+    ports:
+      - "4222:4222"  # NATS client port
+      - "8222:8222"  # NATS management port
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  resume-document:
+    profiles: ["core", "full"]
+    build: ./apps/services/resume-document
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+      NATS_URL: nats://nats:4222
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8001:8000"
+
+  skills-intelligence:
+    profiles: ["agents", "full"]
+    build: ./apps/services/skills-intelligence
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+      NATS_URL: nats://nats:4222
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8002:8000"
+
+  agent-orchestration:
+    profiles: ["agents", "full"]
+    build: ./apps/services/agent-orchestration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+      NATS_URL: nats://nats:4222
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8003:8000"
+
+  user-profile:
+    profiles: ["core", "full"]
+    build: ./apps/services/user-profile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+    ports:
+      - "8004:8000"
+
+  interview-mgmt:
+    profiles: ["agents", "full"]
+    build: ./apps/services/interview-mgmt
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8005:8000"
+
+  evaluation:
+    profiles: ["agents", "full"]
+    build: ./apps/services/evaluation
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+    ports:
+      - "8006:8000"
+
+  career-intel:
+    profiles: ["agents", "full"]
+    build: ./apps/services/career-intel
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+    ports:
+      - "8007:8000"
+
+  analytics:
+    profiles: ["observability", "full"]
+    build: ./apps/services/analytics
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://interview_user:interview_pass@postgres:5432/interview_db
+    ports:
+      - "8008:8000"
+
+  api-gateway:
+    profiles: ["core", "full"]
+    build: ./apps/services/api-gateway
+    depends_on:
+      nats:
+        condition: service_started
+    ports:
+      - "8090:8000"
+
+  # Shared volumes
+volumes:
+  postgres_data:

@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package interview.v1;
+
+message InterviewTurnRequest {
+  string session_id = 1;
+  string user_id = 2;
+  string job_role = 3;
+  string interview_type = 4;
+  string personality = 5;
+  string difficulty = 6;
+  int32 turn_index = 7;
+  string candidate_answer = 8;
+}
+
+message InterviewTurnResponse {
+  string session_id = 1;
+  string difficulty = 2;
+  double answer_quality = 3;
+  string next_action = 4;
+  string next_question = 5;
+  repeated string missing_details = 6;
+}
+
+message EvaluationRequest {
+  string session_id = 1;
+  string question_id = 2;
+  string question_type = 3;
+  string candidate_answer = 4;
+  repeated string expected_concepts = 5;
+}
+
+message EvaluationResponse {
+  string question_id = 1;
+  double overall_score = 2;
+  double confidence = 3;
+  repeated string strengths = 4;
+  repeated string missing_concepts = 5;
+  bool followup_potential = 6;
+}

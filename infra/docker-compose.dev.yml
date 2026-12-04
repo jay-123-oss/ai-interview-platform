@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ["5432:5432"]
+    volumes: [".docker-data/postgres:/var/lib/postgresql/data"]
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  nats:
+    image: nats:2.10
+    command: ["-js", "-m", "8222"]
+    ports: ["4222:4222", "8222:8222"]
+
+  qdrant:
+    image: qdrant/qdrant
+    ports: ["6333:6333"]
+
+# Lightweight profile: datastores only (ADR-0008).
+# Run active services locally with uvicorn; add temporal/keycloak/neo4j per phase.

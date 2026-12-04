@@ -1,0 +1,1 @@
+"""company-job domain layer."""
